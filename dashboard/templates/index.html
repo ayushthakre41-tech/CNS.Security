@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E2EE Auditor &amp; Metadata Leakage Simulator</title>
+    <meta name="description" content="Evaluate E2EE messaging applications, analyze network traffic for exposed metadata, simulate side-channel traffic reconstruction attacks, and render final confidentiality verdicts.">
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Custom Cyber Dark Theme CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <!-- ═══════════════ NAVIGATION BAR ═══════════════ -->
+    <nav class="navbar navbar-expand-lg navbar-custom">
+        <div class="container-fluid">
+            <a class="navbar-brand nav-brand" href="#">
+                <i class="fa-solid fa-shield-halved text-cyan"></i>
+                <span>E2EE AUDITOR</span>
+            </a>
+            
+            <div class="d-flex align-items-center gap-3 ms-auto">
+                <span class="badge bg-dark border border-cyan text-cyan px-3 py-2" id="sniffer-status-badge">
+                    <i class="fa-solid fa-satellite-dish me-1"></i> Sniffer: Initializing...
+                </span>
+                
+                <button id="theme-toggle-btn" class="theme-toggle-btn" title="Toggle Dark/Light Mode">
+                    <i class="fa-solid fa-moon" id="theme-toggle-icon"></i>
+                </button>
+
+                <button id="btn-purge-logs" class="btn btn-cyber-outline btn-sm">
+                    <i class="fa-solid fa-trash-can me-1"></i> Purge Logs
+                </button>
+                
+                <a href="/api/report" target="_blank" class="btn btn-cyber-primary btn-sm">
+                    <i class="fa-solid fa-file-pdf me-1"></i> Export Audit PDF
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- ═══════════════ HERO SECTION ═══════════════ -->
+    <section class="hero-section">
+        <div class="hero-glow"></div>
+        <div class="container">
+            <div class="hero-badge">
+                <i class="fa-solid fa-flask"></i> Major Project Cybersecurity Simulator
+            </div>
+            <h1 class="hero-title">
+                <span>Metadata Leakage Analysis System</span>
+            </h1>
+        </div>
+    </section>
+
+    <!-- ═══════════════ MAIN DASHBOARD CONTAINER ═══════════════ -->
+    <div class="container pb-5">
+
+        <!-- ═════════════════════════════════════════════════════════════════════
+             STEP 1: CRAFT & INPUT CONFIDENTIAL MESSAGE
+             ═════════════════════════════════════════════════════════════════════ -->
+        <div class="workflow-step-banner mb-3">
+            <span class="workflow-step-num">STEP 1</span>
+            <span>Input Message &amp; Cryptographic Parameters</span>
+        </div>
+
+        <div class="row g-4 mb-5">
+            <!-- Left Panel: Simulator Messaging Console -->
+            <div class="col-lg-7">
+                <div class="soc-card h-100">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-cyan">
+                            <i class="fa-solid fa-terminal"></i> Client Messaging Console
+                        </div>
+                        <span class="badge bg-cyan text-dark">Sender Node</span>
+                    </div>
+
+                    <form id="sim-form">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted">Sender Identity</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-dark text-cyan border-secondary"><i class="fa-solid fa-user"></i></span>
+                                    <input type="text" id="sim-sender" class="form-control bg-dark text-light border-secondary" value="Alice" required>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted">Recipient Identity</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-dark text-cyan border-secondary"><i class="fa-solid fa-user-check"></i></span>
+                                    <input type="text" id="sim-receiver" class="form-control bg-dark text-light border-secondary" value="Bob" required>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small text-muted">Shared Secret Passphrase (PBKDF2 SHA-256 Key Derivation)</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-dark text-warning border-secondary"><i class="fa-solid fa-key"></i></span>
+                                <input type="password" id="sim-passphrase" class="form-control bg-dark text-light border-secondary" value="securepassword123" required>
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="sim-e2ee-toggle" checked>
+                            <label class="form-check-label small fw-bold" for="sim-e2ee-toggle">Enable E2EE (AES-256-GCM Authenticated Encryption)</label>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small text-muted">Plaintext Message Payload</label>
+                            <textarea id="sim-message" class="form-control form-control-sm bg-dark text-light border-secondary font-mono" rows="3" placeholder="Enter confidential message..." required>Top secret intelligence report for project launch.</textarea>
+                        </div>
+
+                        <button type="submit" id="btn-run-sim" class="btn btn-cyber-primary w-100 py-2">
+                            <i class="fa-solid fa-paper-plane me-1"></i> Transmit Payload &amp; Initiate Wire Evaluation
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right Panel: Step 1 Guidance Card -->
+            <!-- <div class="col-lg-5">
+                <div class="soc-card h-100 bg-dark border-cyan">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-warning">
+                            <i class="fa-solid fa-circle-info"></i> Evaluation Instructions
+                        </div>
+                        <span class="badge bg-warning text-dark">Workflow Guide</span>
+                    </div>
+                    
+                    <ol class="small text-muted ps-3 mb-3">
+                        <li class="mb-2"><strong>Enter message text</strong> in the console to simulate client-side input.</li> <br><br>
+                        <li class="mb-2"><strong>Choose security mode in Step 2</strong> to evaluate how transport metadata behaves under Standard E2EE vs Ideal Simulation.</li><br><br>
+                        <li class="mb-2"><strong>Inspect the dynamic audit report in Step 3</strong> to examine header exposure, packet size correlation, and breach detection warnings.</li><br><br>
+                    </ol>
+
+                    <div class="p-3 rounded bg-black border border-secondary">
+                        <div class="small text-cyan mb-1"><i class="fa-solid fa-shield-cat me-1"></i> <strong>Core Security Hypothesis:</strong></div>
+                        <div class="small text-muted font-mono" style="font-size: 0.78rem;">
+                            E2EE hides payload contents, but unpadded TCP segment lengths and IP header metadata leak social graphs and message sizes to passive wire eavesdroppers.
+                        </div>
+                    </div>
+                </div>
+            </div> -->
+        </div>
+
+        <!-- ═════════════════════════════════════════════════════════════════════
+             STEP 2: SELECT SECURITY MODE & APPLY PROTECTIONS
+             ═════════════════════════════════════════════════════════════════════ -->
+        <div class="workflow-step-banner mb-3">
+            <span class="workflow-step-num">STEP 2</span>
+            <span>Select Security Mode &amp; Apply Privacy Controls</span>
+        </div>
+
+        <div class="soc-card mode-panel-container mb-5">
+            <!-- Mode Selection Cards Grid -->
+            <div class="row g-3 mb-3">
+                <!-- Mode 1: Standard E2EE Card -->
+                <div class="col-lg-6">
+                    <div class="mode-select-card mode-card-standard active" id="card-mode-standard" onclick="document.getElementById('mode-standard').click();">
+                        <div class="form-check d-none">
+                            <input type="radio" class="form-check-input" name="security-mode" id="mode-standard" value="standard_e2ee" checked>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="mode-icon-box bg-warning-subtle text-warning border border-warning-subtle">
+                                    <i class="fa-solid fa-lock fs-4"></i>
+                                </div>
+                                <div>
+                                    <h5 class="mode-card-title mb-0">Standard E2EE Mode</h5>
+                                    <span class="small text-muted">Normal Secure Messaging Application</span>
+                                </div>
+                            </div>
+                            <span class="badge bg-warning text-dark font-mono"><i class="fa-solid fa-triangle-exclamation me-1"></i> 3 / 11 Controls</span>
+                        </div>
+
+                        <p class="small text-muted mb-3">
+                            AES-256-GCM protects message contents, but payload size and transport header metadata remain visible over the wire.
+                        </p>
+
+                        <!-- Preview Metric Badges -->
+                        <div class="mode-metrics-grid mb-3">
+                            <div class="mode-metric-pill bg-dark border border-secondary">
+                                <span class="small text-muted d-block">Encryption</span>
+                                <strong class="text-success">100% (AES-256)</strong>
+                            </div>
+                            <div class="mode-metric-pill bg-dark border border-secondary">
+                                <span class="small text-muted d-block">Metadata Exposure</span>
+                                <strong class="text-warning">90% (High Leak)</strong>
+                            </div>
+                            <div class="mode-metric-pill bg-dark border border-secondary">
+                                <span class="small text-muted d-block">Confidentiality</span>
+                                <strong class="text-warning">43.0% (Partial)</strong>
+                            </div>
+                        </div>
+
+                        <!-- Feature Badges -->
+                        <div class="d-flex flex-wrap gap-1">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> AES-256-GCM Payload</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> PBKDF2 Key Derivation</span>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-eye me-1"></i> Exposed IPs &amp; Ports</span>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-chart-line me-1"></i> Leaked Size &amp; Timing</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mode 2: Fully Secure Mode Card -->
+                <div class="col-lg-6">
+                    <div class="mode-select-card mode-card-secure" id="card-mode-secure" onclick="document.getElementById('mode-fully-secure').click();">
+                        <div class="form-check d-none">
+                            <input type="radio" class="form-check-input" name="security-mode" id="mode-fully-secure" value="fully_secure">
+                        </div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="mode-icon-box bg-success-subtle text-success border border-success-subtle">
+                                    <i class="fa-solid fa-shield-halved fs-4"></i>
+                                </div>
+                                <div>
+                                    <h5 class="mode-card-title mb-0 text-success-emphasis">Fully Secure Mode</h5>
+                                    <span class="small text-success">Ideal Simulation — Enhanced Protection</span>
+                                </div>
+                            </div>
+                            <span class="badge bg-success text-dark font-mono"><i class="fa-solid fa-shield-check me-1"></i> 11 / 11 Controls</span>
+                        </div>
+
+                        <p class="small text-muted mb-3">
+                            Theoretical ideal secure communication system combining Onion Routing, VPN encapsulation, traffic padding, and timing obfuscation.
+                        </p>
+
+                        <!-- Preview Metric Badges -->
+                        <div class="mode-metrics-grid mb-3">
+                            <div class="mode-metric-pill bg-dark border border-secondary">
+                                <span class="small text-muted d-block">Encryption</span>
+                                <strong class="text-success">100% (AES-256)</strong>
+                            </div>
+                            <div class="mode-metric-pill bg-dark border border-secondary">
+                                <span class="small text-muted d-block">Metadata Exposure</span>
+                                <strong class="text-success">0% (Zero Exposure)</strong>
+                            </div>
+                            <div class="mode-metric-pill bg-dark border border-secondary">
+                                <span class="small text-muted d-block">Confidentiality</span>
+                                <strong class="text-success">100.0% (Complete)</strong>
+                            </div>
+                        </div>
+
+                        <!-- Feature Badges -->
+                        <div class="d-flex flex-wrap gap-1">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> Onion Multi-Hop</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> Encrypted VPN Tunnel</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> Traffic &amp; Size Padding</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> Timing Obfuscation</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa-solid fa-check me-1"></i> Complete Metadata Shield</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Prominent Sequential Activation Banner -->
+            <div class="row">
+                <div class="col-12">
+                    <button id="btn-apply-complete-security" class="btn btn-cyber-hero w-100 py-3 shadow-lg">
+                        <div class="d-flex align-items-center justify-content-center gap-2">
+                            <i class="fa-solid fa-wand-magic-sparkles fs-4"></i>
+                            <span class="h5 mb-0 fw-bold">Apply Complete Security (Ideal Simulation)</span>
+                        </div>
+                        <div class="small mt-1 opacity-75">
+                            Sequentially activate all 11 privacy-preserving mechanisms with real-time dynamic metric animations &amp; visual stage trace
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═════════════════════════════════════════════════════════════════════
+             STEP 3: VIEW ANALYSIS, BREACH DETECTION & AUDIT REPORT
+             ═════════════════════════════════════════════════════════════════════ -->
+        <div class="workflow-step-banner mb-3">
+            <span class="workflow-step-num">STEP 3</span>
+            <span>View Live Security Analysis, Breach Detection &amp; Audit Report</span>
+        </div>
+
+        <!-- METRIC CARDS ROW -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-2-4 col-sm-6">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-dark text-cyan border border-secondary">
+                        <i class="fa-solid fa-envelope"></i>
+                    </div>
+                    <div>
+                        <div class="stat-val text-cyan" id="metric-messages">0</div>
+                        <div class="stat-label">Total Messages</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-2-4 col-sm-6">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-dark text-cyan border border-secondary">
+                        <i class="fa-solid fa-network-wired"></i>
+                    </div>
+                    <div>
+                        <div class="stat-val text-cyan" id="metric-packets">0</div>
+                        <div class="stat-label">Sniffed Packets</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2-4 col-sm-6">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-dark text-success border border-secondary">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <div>
+                        <div class="stat-val text-success" id="metric-encryption">100%</div>
+                        <div class="stat-label">Encryption Strength</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2-4 col-sm-6">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-dark text-warning border border-secondary">
+                        <i class="fa-solid fa-eye"></i>
+                    </div>
+                    <div>
+                        <div class="stat-val text-warning" id="metric-exposure">0%</div>
+                        <div class="stat-label">Metadata Exposure</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2-4 col-sm-6">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-dark text-warning border border-secondary">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div>
+                        <div class="stat-val text-warning" id="metric-confidentiality">0%</div>
+                        <div class="stat-label">Confidentiality Score</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BREACH DETECTION WARNING PANEL -->
+        <div id="breach-warning-panel" class="breach-panel breach-warning mb-4">
+            <div class="d-flex align-items-start gap-3">
+                <div class="breach-icon-box" id="breach-icon-box">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="flex-grow-1">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="breach-title mb-1" id="breach-title">Potential privacy leakage detected.</h5>
+                        <span class="badge bg-danger" id="breach-status-badge">LEAK DETECTED</span>
+                    </div>
+                    <p class="breach-desc small mb-2" id="breach-desc">
+                        Network header metadata remains exposed. Passive eavesdroppers can trace identities, message frequency, and payload lengths.
+                    </p>
+                    <div class="exposed-fields-container" id="exposed-fields-list">
+                        <span class="exposed-badge"><i class="fa-solid fa-globe me-1"></i> Source IP</span>
+                        <span class="exposed-badge"><i class="fa-solid fa-location-crosshairs me-1"></i> Destination IP</span>
+                        <span class="exposed-badge"><i class="fa-solid fa-clock me-1"></i> Packet Timing</span>
+                        <span class="exposed-badge"><i class="fa-solid fa-ruler-combined me-1"></i> Packet Size</span>
+                        <span class="exposed-badge"><i class="fa-solid fa-network-wired me-1"></i> Protocol</span>
+                        <span class="exposed-badge"><i class="fa-solid fa-ethernet me-1"></i> Ports</span>
+                        <span class="exposed-badge"><i class="fa-solid fa-chart-simple me-1"></i> Communication Frequency</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SEQUENTIAL ENCRYPTION PIPELINE EVALUATION -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-success">
+                            <i class="fa-solid fa-diagram-project"></i> Sequential Encryption Pipeline Evaluation
+                        </div>
+                        <span class="badge bg-success text-dark">Live Stage Trace</span>
+                    </div>
+
+                    <div class="pipeline-grid">
+                        <!-- Step 1 -->
+                        <div class="pipeline-step-card" id="step-card-1">
+                            <div class="step-num"><i class="fa-solid fa-circle-1 me-1"></i> Stage 1: Sender Input</div>
+                            <div class="step-title">Plaintext</div>
+                            <div class="code-box" id="pipe-step-1">Awaiting send execution...</div>
+                        </div>
+
+                        <!-- Step 2 -->
+                        <div class="pipeline-step-card" id="step-card-2">
+                            <div class="step-num"><i class="fa-solid fa-circle-2 me-1"></i> Stage 2: AES-256-GCM</div>
+                            <div class="step-title">Ciphertext &amp; Auth Tag</div>
+                            <div class="code-box" id="pipe-step-2">Awaiting encryption...</div>
+                        </div>
+
+                        <!-- Step 3 -->
+                        <div class="pipeline-step-card" id="step-card-3">
+                            <div class="step-num"><i class="fa-solid fa-circle-3 me-1"></i> Stage 3: Relay Server</div>
+                            <div class="step-title">Wire Transmission</div>
+                            <div class="code-box" id="pipe-step-3">Awaiting packet transmit...</div>
+                        </div>
+
+                        <!-- Step 4 -->
+                        <div class="pipeline-step-card" id="step-card-4">
+                            <div class="step-num"><i class="fa-solid fa-circle-4 me-1"></i> Stage 4: Receiver</div>
+                            <div class="step-title">Decryption &amp; Verification</div>
+                            <div class="code-box" id="pipe-step-4">Awaiting verification...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 11 PROTECTION MECHANISMS CHECKLIST & LIVE LOGS -->
+        <div class="row g-4 mb-4">
+            <div class="col-12">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-cyan">
+                            <i class="fa-solid fa-list-check"></i> Enhanced Privacy Protection Mechanisms (11 Controls)
+                        </div>
+                        <span class="badge bg-cyan text-dark" id="protections-count-badge">3 / 11 Active</span>
+                    </div>
+
+                    <div class="row g-2" id="protections-grid">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+
+                    <div class="mt-3 p-2 bg-black rounded border border-secondary font-mono small text-success" id="security-event-log-container" style="max-height: 120px; overflow-y: auto;">
+                        <div class="text-muted"><i class="fa-solid fa-terminal me-1"></i> Live Security Log Stream: System initialized in Standard E2EE Mode.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SIDE-CHANNEL RECONSTRUCTION & METADATA EXPOSURE MATRIX -->
+        <div class="row g-4 mb-4">
+            <!-- Side Channel Reconstruction -->
+            <div class="col-lg-6">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-warning">
+                            <i class="fa-solid fa-user-ninja"></i> Side-Channel Traffic Reconstruction Analysis
+                        </div>
+                        <span class="badge bg-warning text-dark">Attacker View</span>
+                    </div>
+
+                    <p class="small text-muted mb-3">
+                        Simulating how a passive attacker reconstructs communication behavior and estimates plaintext message lengths without breaking AES encryption.
+                    </p>
+
+                    <div class="reconstruction-box mb-3">
+                        <div class="row text-center g-2">
+                            <div class="col-4">
+                                <div class="small text-muted">Wire Packet Size</div>
+                                <div class="h5 font-mono text-cyan" id="side-wire-size">0 B</div>
+                            </div>
+                            <div class="col-4">
+                                <div class="small text-muted">Inferred Plaintext Length</div>
+                                <div class="h5 font-mono text-warning" id="side-inferred-len">0 chars</div>
+                            </div>
+                            <div class="col-4">
+                                <div class="small text-muted">Actual Plaintext Length</div>
+                                <div class="h5 font-mono text-success" id="side-actual-len">0 chars</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <ul class="small text-muted ps-3 mb-0" id="side-channel-list">
+                        <li><strong>Payload Size Correlation:</strong> Ciphertext byte count maps linearly to plaintext length ($L_{\text{plain}} \propto L_{\text{wire}}$).</li>
+                        <li><strong>Timing Analysis:</strong> Active transmission bursts expose user presence and conversation schedules.</li>
+                        <li><strong>Network Topology Graph:</strong> IP pair counts disclose exact social relationship graphs.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Exposed vs Protected Metadata Matrix -->
+            <div class="col-lg-6">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-cyan">
+                            <i class="fa-solid fa-layer-group"></i> Header Exposure vs Payload Protection
+                        </div>
+                        <span class="badge bg-cyan text-dark">Wire Audit</span>
+                    </div>
+
+                    <table class="table table-dark table-sm small mb-0">
+                        <thead>
+                            <tr class="text-muted">
+                                <th>Header Parameter</th>
+                                <th>E2EE Wire State</th>
+                                <th>Security Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Source IP &amp; Destination IP</td>
+                                <td><span class="font-mono text-light">127.0.0.1 → 127.0.0.1</span></td>
+                                <td><span class="badge bg-danger">EXPOSED (100%)</span></td>
+                            </tr>
+                            <tr>
+                                <td>Source &amp; Destination TCP Port</td>
+                                <td><span class="font-mono text-light">54210 → 5000</span></td>
+                                <td><span class="badge bg-danger">EXPOSED (100%)</span></td>
+                            </tr>
+                            <tr>
+                                <td>Packet Length &amp; Frame Overhead</td>
+                                <td><span class="font-mono text-light">Variable (342 Bytes)</span></td>
+                                <td><span class="badge bg-warning text-dark">LEAKED (Length)</span></td>
+                            </tr>
+                            <tr>
+                                <td>Transmission Timestamps</td>
+                                <td><span class="font-mono text-light">Real-Time TCP Segments</span></td>
+                                <td><span class="badge bg-warning text-dark">LEAKED (Timing)</span></td>
+                            </tr>
+                            <tr>
+                                <td>Message Payload &amp; Secret Key</td>
+                                <td><span class="font-mono text-success">AES-GCM Encrypted / Hidden</span></td>
+                                <td><span class="badge bg-success">PROTECTED (0%)</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- DYNAMIC CHARTS ROW (Chart.js) -->
+        <div class="row g-4 mb-4">
+            <!-- Line Chart: Packet Size over Time -->
+            <div class="col-md-6">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-cyan">
+                            <i class="fa-solid fa-chart-line"></i> Packet Size vs Time Sequence
+                        </div>
+                    </div>
+                    <div style="height: 220px;">
+                        <canvas id="chart-size-line"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bar Chart: Flow Frequency -->
+            <div class="col-md-6">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-success">
+                            <i class="fa-solid fa-chart-column"></i> Traffic Flow Frequency
+                        </div>
+                    </div>
+                    <div style="height: 220px;">
+                        <canvas id="chart-freq-bar"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LIVE PACKET INTERCEPTOR FEED TABLE -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="soc-card">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-cyan">
+                            <i class="fa-solid fa-microchip"></i> Live Intercepted Packet Capture Feed (Scapy Sniffer)
+                        </div>
+                        <span class="badge bg-dark border border-cyan text-cyan">TCP Port 5000</span>
+                    </div>
+
+                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                        <table class="table-cyber">
+                            <thead>
+                                <tr>
+                                    <th>Timestamp</th>
+                                    <th>Source IP</th>
+                                    <th>Destination IP</th>
+                                    <th>Source Port</th>
+                                    <th>Dest Port</th>
+                                    <th>Protocol</th>
+                                    <th>Size</th>
+                                    <th>Flow Direction</th>
+                                </tr>
+                            </thead>
+                            <tbody id="packet-table-body">
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted py-3">No packet captures stored. Run a simulation to log traffic.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VERDICT CARD & FINAL AUDIT EVALUATION REPORT -->
+        <div class="row">
+            <div class="col-12">
+                <div class="soc-card verdict-card" id="verdict-box">
+                    <div class="soc-card-header">
+                        <div class="soc-card-title text-warning" id="verdict-title-text">
+                            <i class="fa-solid fa-triangle-exclamation me-2"></i> Verdict: Awaiting Assessment
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-warning text-dark" id="verdict-risk-badge">RISK: MEDIUM</span>
+                            <a href="/api/report" target="_blank" class="btn btn-cyber-primary btn-sm">
+                                <i class="fa-solid fa-file-pdf me-1"></i> Export PDF Audit Report
+                            </a>
+                        </div>
+                    </div>
+
+                    <p class="lead text-light mb-3" id="verdict-desc-text">
+                        Awaiting message transmission trace to compute confidentiality verdict.
+                    </p>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <h6 class="text-cyan mb-2"><i class="fa-solid fa-magnifying-glass me-1"></i> Technical Audit Observations</h6>
+                            <ul class="small text-muted ps-3 mb-0" id="verdict-observations-list">
+                                <li>Run a simulation to populate audit observations.</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="text-success mb-2"><i class="fa-solid fa-shield-virus me-1"></i> Required Remediation Strategies</h6>
+                            <ul class="small text-muted ps-3 mb-0">
+                                <li><strong>Cryptographic Padding (ISO/IEC 7816-4):</strong> Standardize all ciphertext packets to fixed sizes (e.g. 1024 B).</li>
+                                <li><strong>Anonymized Multi-Hop Routing (Tor / Mixnets):</strong> Mask source and destination IP address headers.</li>
+                                <li><strong>Traffic Padding / Cover Traffic:</strong> Intersperse periodic dummy signals to neutralize timing side-channels.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="text-center py-3 text-muted border-top border-secondary mt-5 small">
+        E2EE Auditor &amp; Metadata Analyzer Simulator | Academic College Major Project
+    </footer>
+
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom Main JS Engine -->
+    <script src="{{ url_for('static', filename='css/style.js') }}"></script> <!-- Optional JS -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
